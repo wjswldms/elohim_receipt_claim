@@ -505,7 +505,7 @@ details.faq p{margin:0 0 16px 22px;color:var(--fg2);font-size:14.5px}
     </div>
     <div class="card">
       <h2>내 예산 항목</h2>
-      <p class="sub">상반기(12~5월), 하반기(6~11월)로 나눠 지원해요.</p>
+      <p class="sub">상반기(12~6월), 하반기(7~11월)로 나눠 지원해요.</p>
       <div id="ruleItems"></div>
     </div>
     <div class="card">
@@ -578,7 +578,7 @@ async function busy(btn, label, fn){
   try { return await fn(); } finally { btn.disabled = false; btn.textContent = old; }
 }
 const NOW = new Date();
-const halfKey = d => { const m=d.getMonth()+1, y=d.getFullYear(); if(m===12) return (y+1)+'H1'; if(m<=5) return y+'H1'; return y+'H2'; };
+const halfKey = d => { const m=d.getMonth()+1, y=d.getFullYear(); if(m===12) return (y+1)+'H1'; if(m<=6) return y+'H1'; return y+'H2'; };
 const blobToDataUrl = b => new Promise((res,rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
 
 /* ===== 서버 호출 ===== */
@@ -1410,7 +1410,7 @@ function demoState(D, name){
     me: { name, units, role: m.role || '' },
     items: D.items.filter(i => types.includes(i.type)),
     used, count, claims: mine,
-    halfLabel: h.endsWith('H1') ? `${h.slice(0,4)} 상반기 (12~5월)` : `${h.slice(0,4)} 하반기 (6~11월)`,
+    halfLabel: h.endsWith('H1') ? `${h.slice(0,4)} 상반기 (12~6월)` : `${h.slice(0,4)} 하반기 (7~11월)`,
     rules: D.rules.filter(r => vis(r[2])).map(r => [r[0], r[1]]),
     faq: D.faq.filter(r => vis(r[2])).map(r => [r[0], r[1], !!r[3]]),
     confuse: D.confuse.filter(r => vis(r[2])).map(r => [r[0], r[1]]),

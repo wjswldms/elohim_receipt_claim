@@ -98,8 +98,8 @@ function secret_() {
 const pinHash_ = (name, pin) => hash_(secret_() + '|' + name + '|' + pin);
 function alert_(msg) { try { SpreadsheetApp.getUi().alert(msg); } catch (e) { console.log(msg); } }
 function err_(msg, code) { const e = new Error(msg); e.userMsg = msg; e.code = code || ''; return e; }
-function halfKey_(d) { const m = d.getMonth() + 1, y = d.getFullYear(); if (m === 12) return (y + 1) + 'H1'; if (m <= 5) return y + 'H1'; return y + 'H2'; }
-function halfLabel_(k) { return k.slice(0, 4) + (k.endsWith('H1') ? ' 상반기 (12~5월)' : ' 하반기 (6~11월)'); }
+function halfKey_(d) { const m = d.getMonth() + 1, y = d.getFullYear(); if (m === 12) return (y + 1) + 'H1'; if (m <= 6) return y + 'H1'; return y + 'H2'; }
+function halfLabel_(k) { return k.slice(0, 4) + (k.endsWith('H1') ? ' 상반기 (12~6월)' : ' 하반기 (7~11월)'); }
 function parseYmd_(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
