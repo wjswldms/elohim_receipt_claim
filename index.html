@@ -410,7 +410,7 @@ details.faq p{margin:0 0 16px 22px;color:var(--fg2);font-size:14.5px}
         <p class="help" id="linesHelp" hidden style="margin-top:6px">교제비는 모임 당일 여러 곳에서 나눠 결제해도 한 번에 청구할 수 있어요. 가게마다 영수증을 올려주세요.</p>
       </div>
       <div class="field" id="headsField" hidden><label for="heads">참석 인원</label><input id="heads" type="number" min="1" class="ctl num" placeholder="단체사진에 나온 인원 수"></div>
-      <div class="field"><label for="memo">내용 <span class="help">(선택)</span></label><input id="memo" class="ctl" placeholder="예: 11월 셀모임 저녁"></div>
+      <div class="field"><label for="memo">사용 목적 (세부내역)</label><input id="memo" class="ctl" maxlength="100" placeholder="예: 하반기 식탁교제_치킨, 음료"><p class="help" style="margin-top:6px">‘목적_산 것’ 순서로 적어주세요.</p></div>
       <label class="check" id="preField" hidden><input type="checkbox" id="prereport"><span>회장단에 사용 예정 내역을 미리 보고했고, <span class="hl">보고한 금액 안에서</span> 썼어요.</span></label>
       <div id="calc"></div>
       <div class="stepErr"></div><div class="wnav"></div>
@@ -475,7 +475,8 @@ details.faq p{margin:0 0 16px 22px;color:var(--fg2);font-size:14.5px}
   <!-- 규정 -->
   <section id="v-rules" data-view hidden>
     <h1 class="page">청구 규정</h1>
-    <p class="lead">헷갈리면 청구 전에 여기부터 확인하세요.</p>
+    <p class="lead">청구 전에 꼭 한 번 읽어주세요. 로그인하면 항상 이 화면부터 보여요.</p>
+    <div class="msg bad" style="margin:0 0 14px"><div><b>페이 결제 건은 청구할 수 없어요.</b><br>카카오페이·네이버페이·토스페이 같은 간편결제(페이)로 결제한 건은 청구할 수 없어요. 실물 카드(신용·체크)로 결제하고 카드 매출전표를 받아주세요.</div></div>
     <div class="card">
       <h2>자주 헷갈리는 것</h2>
       <p class="sub">보류되는 청구는 대부분 여기서 나와요.</p>
@@ -486,7 +487,7 @@ details.faq p{margin:0 0 16px 22px;color:var(--fg2);font-size:14.5px}
       <p class="sub">처음이라면 이 순서대로 하면 돼요.</p>
       <ol class="howto">
         <li><div><b>모임 전에 ‘우리 예산’ 확인</b>쓸 수 있는 금액과 규칙을 미리 봐요.</div></li>
-        <li><div><b>카드로 결제하고 매출전표 받기</b>현금 결제는 청구할 수 없어요. 개인 주문은 따로 결제하고, 교제비는 단체사진도 찍어요.</div></li>
+        <li><div><b>카드로 결제하고 매출전표 받기</b>현금 결제와 페이(간편결제) 결제는 청구할 수 없어요. 개인 주문은 따로 결제하고, 교제비는 단체사진도 찍어요.</div></li>
         <li><div><b>영수증을 ‘문서 스캔’으로 저장</b>아이폰 메모 앱, 안드로이드 구글 드라이브의 스캔 기능을 쓰면 배경이 잘려요.</div></li>
         <li><div><b>‘청구하기’에서 5단계 입력</b>한도를 넘으면 청구 금액이 자동으로 한도까지 맞춰져요.</div></li>
         <li><div><b>금요일 18시 마감, 금~일 입금</b>진행 상황과 보류 사유는 ‘내 청구’에서 확인해요. 마감 후 청구는 다음 주에 입금돼요.</div></li>
@@ -516,6 +517,7 @@ details.faq p{margin:0 0 16px 22px;color:var(--fg2);font-size:14.5px}
       <input class="ctl search" id="faqSearch" placeholder="궁금한 내용 검색 (예: 계좌, 분실)">
       <div id="faqList"></div>
     </div>
+    <button class="btn" type="button" id="rulesDone">규정을 확인했어요, 청구하러 가기</button>
   </section>
 
   <!-- 정산 (회계 모드) -->
@@ -713,7 +715,7 @@ function enter(state){
   f.unit = ''; f.item = ''; f.fixing = null;
   resetForm();
   renderUnits(); renderRules();
-  if (!location.hash) location.hash = 'claim'; else route();
+  if (location.hash !== '#rules') location.hash = 'rules'; else route();   // 로그인하면 항상 청구 규정부터
   if (!store.get('seen.'+S.me.name)) showWelcome();
 }
 $('#logout').addEventListener('click', async () => {
@@ -764,6 +766,7 @@ function stepErrors(n){
     if (f.lines.some(l => !l.place.trim())) E.push(f.lines.length > 1 ? '모든 줄에 사용처를 입력하세요.' : '사용처를 입력하세요.');
     if (f.lines.some(l => !l.amount)) E.push(f.lines.length > 1 ? '모든 줄에 결제 금액을 입력하세요.' : '결제 금액을 입력하세요.');
     if (i && i.heads && !(Number($('#heads').value) > 0)) E.push('참석 인원을 입력하세요.');
+    if (!$('#memo').value.trim()) E.push('사용 목적(세부내역)을 입력하세요. 예: ' + memoExample());
     if (i && i.pre && !$('#prereport').checked) E.push('사역비는 회장단 사전 보고 확인에 체크해야 해요.');
   }
   if (n===3) {
@@ -819,8 +822,16 @@ function ruleLines(i){
   if (i.uses) L.push('용도: ' + esc(i.uses));
   return L;
 }
+/* 사용 목적 예시: 소속·항목에 맞춰 보여줘요 */
+function memoExample(){
+  const i = itemOf(f.item), u = unitOf(f.unit), t = u ? u.type : '';
+  if (t==='팀') return i && i.photo ? '하반기 팀 교제_치킨, 음료' : 'OO활동 준비_물품구매(가위)';
+  if (t==='임원단') return '임원 회의_다과 구입';
+  return '하반기 식탁교제_치킨, 음료';
+}
 function renderInfo(){
   const i = itemOf(f.item), u = unitOf(f.unit);
+  $('#memo').placeholder = '예: ' + memoExample();
   $('#headsField').hidden = !(i && i.heads);
   $('#groupField').hidden = !(i && i.photo);
   $('#preField').hidden = !(i && i.pre);
@@ -922,6 +933,7 @@ function renderReview(){
   const rows = [
     ['예산', `${esc(f.unit)} · ${esc(f.item)}`, 1],
     ['사용일', md(parse($('#useDate').value)), 2],
+    ['사용 목적', esc($('#memo').value.trim()), 2],
     ['사용처', f.lines.map(l => `${esc(l.place)} · ${won(l.amount)}`).join('<br>'), 2],
     ['결제 금액', won(c.paid) + (f.lines.length > 1 ? ` (${f.lines.length}곳)` : '') + (i && i.heads ? ` · ${esc($('#heads').value)}명` : ''), 2],
     ...(c.own ? [['개인 부담', won(c.own), 2]] : []),
@@ -1288,6 +1300,7 @@ function route(){
   window.scrollTo({top:0});
 }
 window.addEventListener('hashchange', route);
+$('#rulesDone').addEventListener('click', () => { location.hash = 'claim'; window.scrollTo({top:0}); });
 
 /* ===== 시작: 로그인이 남아 있으면 바로 입장 ===== */
 (async function start(){
@@ -1493,6 +1506,7 @@ function demoSeed(){
     rules: [
       ['결제 수단','예산은 카드(신용·체크)로만 결제해주세요. 현금 결제는 청구할 수 없어요.'],
       ['인정 증빙','카드 매출전표만 인정해요. 현금영수증, 계좌이체 내역 등은 안 돼요.'],
+      ['페이 결제','카카오페이·네이버페이·토스페이 등 간편결제(페이)로 결제한 건은 청구할 수 없어요. 실물 카드로 결제해주세요.'],
       ['나눠 결제','교제비는 모임 당일 여러 곳에서 나눠 결제해도 한 번에 청구할 수 있어요. 가게마다 영수증을 올려주세요.',K],
       ['영수증 원본','사진으로 내역을 알아볼 수 있으면 원본은 내지 않아도 돼요.'],
       ['영수증 분실','상세 내용이 있는 카드 결제 전표만 가능해요. 결제 내역 목록만으로는 안 돼요.'],
@@ -1525,7 +1539,7 @@ function demoSeed(){
       ['명단에 제 이름이 없어요.','회계에게 이름과 소속을 알려주면 명단에 추가해줘요.']
     ],
     confuse: [
-      ['카드 결제, 카드 매출전표만','현금 결제, 현금영수증, 계좌이체 내역, 결제 내역 목록은 안 돼요.'],
+      ['카드 결제, 카드 매출전표만','현금 결제, 페이(간편결제) 결제, 현금영수증, 계좌이체 내역, 결제 내역 목록은 안 돼요.'],
       ['교제비는 모임 당일에 한 번에','반기에 한 번, 모임 날 한꺼번에 써요. 여러 곳에서 나눠 결제했으면 한 번에 청구하고, 못 온 인원분을 다른 날 나눠 쓸 수는 없어요.',K],
       ['예산 항목끼리 합쳐 쓰기 불가','항목마다 정해진 용도에만 쓸 수 있어요.'],
       ['한도 초과분은 개인 부담','승인을 받아도 초과 금액은 지원되지 않아요.'],

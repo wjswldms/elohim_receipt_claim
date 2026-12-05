@@ -301,6 +301,8 @@ const API = {
     const heads = Math.round(Number(c.heads) || 0);
     if (item.heads && heads <= 0) throw err_('참석 인원을 입력하세요.');
     if (item.pre && !c.prereport) throw err_('사역비는 회장단 사전 보고가 필요해요.');
+    const memo = String(c.memo || '').trim().slice(0, 100);
+    if (!memo) throw err_('사용 목적(세부내역)을 입력하세요.');
     const receipts = (p.receipts || []).slice(0, 5);
     if (!receipts.length) throw err_('영수증 사진을 올려주세요.');
     if (receipts.length < lines.length) throw err_('결제한 가게마다 영수증을 올려주세요.');
@@ -317,12 +319,12 @@ const API = {
       if (limit <= 0) throw err_('남은 예산이 없어요.');
       const amount = Math.min(paid, limit);
       const no = nextNo_();
-      const folder = unitFolder_(d, unit.id);
+      const rFolder = unitFolder_('영수증', d, unit.id);
       const clean = v => String(v).replace(/[\s\/\\:*?"<>|]+/g, '');
       const base = [fmt_(d, 'yyyyMMdd'), clean(unit.id), clean(item.id), amount + '원', clean(m.name)].join('_');
-      const rLinks = receipts.map((b, i) => saveImage_(folder, b, base + '_영수증' + (i + 1) + '_' + no + '.jpg'));
-      const gLink = p.group ? saveImage_(folder, p.group, base + '_단체사진_' + no + '.jpg') : '';
-      append_('청구내역', [no, new Date(), m.name, unit.id, item.id, d, place, String(c.memo || ''), paid, heads || '',
+      const rLinks = receipts.map((b, i) => saveImage_(rFolder, b, base + '_영수증' + (i + 1) + '_' + no + '.jpg'));
+      const gLink = p.group ? saveImage_(unitFolder_('단체사진', d, unit.id), p.group, base + '_단체사진_' + no + '.jpg') : '';
+      append_('청구내역', [no, new Date(), m.name, unit.id, item.id, d, place, memo, paid, heads || '',
         amount, paid - amount, rLinks.join('\n'), gLink, '접수', '', '', '', String(c.fixOf || ''), half, JSON.stringify(lines)]);
       acctSheet_('계좌').appendRow([no, new Date(), m.name, p.bank, acct, m.name]);
       MEMO = {};
@@ -460,7 +462,7 @@ function rootFolder_() {
   const id = String(cfg_()['영수증폴더ID'] || '');
   return DriveApp.getFolderById(id);
 }
-/** 영수증 폴더 / 2026-11 / 미디어팀 — 폴더 id 는 저장해 두고 다시 찾지 않음 */
+/** 청구함 폴더 / 영수증 (또는 단체사진) / 2026-11 / 미디어팀 — 폴더 id 는 저장해 두고 다시 찾지 않음 */
 function childFolder_(parent, name) {
   const key = 'F:' + parent.getId() + ':' + name, id = props_().getProperty(key);
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
@@ -469,7 +471,9 @@ function childFolder_(parent, name) {
   props_().setProperty(key, f.getId());
   return f;
 }
-function unitFolder_(d, unitId) { return childFolder_(childFolder_(rootFolder_(), fmt_(d, 'yyyy-MM')), String(unitId)); }
+function unitFolder_(kind, d, unitId) {
+  return childFolder_(childFolder_(childFolder_(rootFolder_(), kind), fmt_(d, 'yyyy-MM')), String(unitId));
+}
 function saveImage_(folder, dataUrl, name) {
   const m = /^data:([^;]+);base64,(.+)$/.exec(String(dataUrl));
   if (!m || m[1].indexOf('image/') !== 0) throw err_('사진 파일만 올릴 수 있어요.');
@@ -625,7 +629,7 @@ function setup() {
   addCfg('사이트주소', '', '금요일 요약 메일에 넣을 사이트 주소 (GitHub Pages 주소)');
   if (!cfg['영수증폴더ID']) {
     const f = DriveApp.createFolder('청년부 청구함 영수증');
-    sh_('설정').appendRow(['영수증폴더ID', f.getId(), '영수증 사진이 월별 폴더로 저장돼요. 회계와만 공유하세요.']);
+    sh_('설정').appendRow(['영수증폴더ID', f.getId(), '안에 영수증 / 단체사진 폴더가 따로 생기고, 각각 월별·소속별로 저장돼요. 회계와만 공유하세요.']);
   }
   if (!cfg['계좌파일ID']) {
     const a = SpreadsheetApp.create('청년부 청구함 계좌 (회계 전용)');
@@ -682,6 +686,7 @@ function seed_() {
                   ['임원단 운영비', '임원단', '정액', 300000, '반기', 'N', 'N', 'N', 'N', '임원 회의, 행사 준비 (가데이터, 금액 확인 필요)', 'Y']]);
   put('규정', [['결제 수단', '예산은 카드(신용·체크)로만 결제해주세요. 현금 결제는 청구할 수 없어요.', '', 'Y'],
               ['인정 증빙', '카드 매출전표만 인정해요. 현금영수증, 계좌이체 내역 등은 안 돼요.', '', 'Y'],
+              ['페이 결제', '카카오페이·네이버페이·토스페이 등 간편결제(페이)로 결제한 건은 청구할 수 없어요. 실물 카드로 결제해주세요.', '', 'Y'],
               ['나눠 결제', '교제비는 모임 당일 여러 곳에서 나눠 결제해도 한 번에 청구할 수 있어요. 가게마다 영수증을 올려주세요.', '셀,또래,팀', 'Y'],
               ['영수증 원본', '사진으로 내역을 알아볼 수 있으면 원본은 내지 않아도 돼요.', '', 'Y'],
               ['영수증 분실', '상세 내용이 있는 카드 결제 전표만 가능해요. 결제 내역 목록만으로는 안 돼요.', '', 'Y'],
@@ -710,7 +715,7 @@ function seed_() {
              ['청구는 언제까지 해야 하나요?', '사용일로부터 2주 이내, 그리고 사용한 달 말일까지 해주세요. 달이 바뀐 뒤에도 청구는 되지만 피해주세요.', '', 'N', 'Y'],
              ['PIN을 잊어버렸어요.', '회계에게 초기화를 요청하세요. 다음 입장 때 새 PIN을 정하면 돼요.', '', 'N', 'Y'],
              ['명단에 제 이름이 없어요.', '회계에게 이름과 소속을 알려주면 명단에 추가해줘요.', '', 'N', 'Y']]);
-  put('헷갈리는것', [['카드 결제, 카드 매출전표만', '현금 결제, 현금영수증, 계좌이체 내역, 결제 내역 목록은 안 돼요.', '', 'Y'],
+  put('헷갈리는것', [['카드 결제, 카드 매출전표만', '현금 결제, 페이(간편결제) 결제, 현금영수증, 계좌이체 내역, 결제 내역 목록은 안 돼요.', '', 'Y'],
                     ['교제비는 모임 당일에 한 번에', '반기에 한 번, 모임 날 한꺼번에 써요. 여러 곳에서 나눠 결제했으면 한 번에 청구하고, 못 온 인원분을 다른 날 나눠 쓸 수는 없어요.', '셀,또래,팀', 'Y'],
                     ['예산 항목끼리 합쳐 쓰기 불가', '항목마다 정해진 용도에만 쓸 수 있어요.', '', 'Y'],
                     ['한도 초과분은 개인 부담', '승인을 받아도 초과 금액은 지원되지 않아요.', '', 'Y'],
