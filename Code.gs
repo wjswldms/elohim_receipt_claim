@@ -462,7 +462,7 @@ function rootFolder_() {
   const id = String(cfg_()['영수증폴더ID'] || '');
   return DriveApp.getFolderById(id);
 }
-/** 청구함 폴더 / 영수증 (또는 단체사진) / 2026-11 / 미디어팀 — 폴더 id 는 저장해 두고 다시 찾지 않음 */
+/** 청구함 폴더 / 2026-11 / 미디어팀 / 영수증 (또는 단체사진) — 폴더 id 는 저장해 두고 다시 찾지 않음 */
 function childFolder_(parent, name) {
   const key = 'F:' + parent.getId() + ':' + name, id = props_().getProperty(key);
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
@@ -472,7 +472,7 @@ function childFolder_(parent, name) {
   return f;
 }
 function unitFolder_(kind, d, unitId) {
-  return childFolder_(childFolder_(childFolder_(rootFolder_(), kind), fmt_(d, 'yyyy-MM')), String(unitId));
+  return childFolder_(childFolder_(childFolder_(rootFolder_(), fmt_(d, 'yyyy-MM')), String(unitId)), kind);
 }
 function saveImage_(folder, dataUrl, name) {
   const m = /^data:([^;]+);base64,(.+)$/.exec(String(dataUrl));
@@ -629,7 +629,7 @@ function setup() {
   addCfg('사이트주소', '', '금요일 요약 메일에 넣을 사이트 주소 (GitHub Pages 주소)');
   if (!cfg['영수증폴더ID']) {
     const f = DriveApp.createFolder('청년부 청구함 영수증');
-    sh_('설정').appendRow(['영수증폴더ID', f.getId(), '안에 영수증 / 단체사진 폴더가 따로 생기고, 각각 월별·소속별로 저장돼요. 회계와만 공유하세요.']);
+    sh_('설정').appendRow(['영수증폴더ID', f.getId(), '월별 / 소속별 폴더 안에 영수증·단체사진 폴더가 따로 생겨 저장돼요. 회계와만 공유하세요.']);
   }
   if (!cfg['계좌파일ID']) {
     const a = SpreadsheetApp.create('청년부 청구함 계좌 (회계 전용)');
