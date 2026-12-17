@@ -30,7 +30,7 @@ const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const MAX_FAIL = 5;
 const TOKEN_DAYS = 90;
 const MAX_TOKENS = 5;
-const SCHEMA = '3';
+const SCHEMA = '4';
 const CACHED_TABS = ['설정', '소속', '예산항목', '규정', 'FAQ', '헷갈리는것'];
 let MEMO = {};   // 한 번의 요청 안에서 같은 탭을 두 번 읽지 않도록
 
@@ -41,14 +41,26 @@ function book_() {
   return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
 }
 const sh_ = name => book_().getSheetByName(name);
+/** 1행의 칸 제목 → 열 번호(1부터). 칸 순서를 바꾸거나 다른 칸을 끼워 넣어도 제목으로 찾아요 */
+let HMEMO = {};
+function headerMap_(name) {
+  if (HMEMO[name]) return HMEMO[name];
+  const s = sh_(name), map = {};
+  if (s && s.getLastColumn() > 0) {
+    s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0].forEach((h, i) => {
+      const k = String(h || '').trim();
+      if (k && !(k in map)) map[k] = i + 1;
+    });
+  }
+  return (HMEMO[name] = map);
+}
 function readRows_(name) {
   const s = sh_(name);
   if (!s || s.getLastRow() < 2) return [];
-  const v = s.getRange(1, 1, s.getLastRow(), HEAD[name].length).getValues();
-  v.shift();
-  const h = HEAD[name];
-  return v.map((r, i) => { const o = { _row: i + 2 }; h.forEach((k, j) => o[k] = r[j]); return o; })
-          .filter(o => String(o[h[0]]).trim() !== '');
+  const map = headerMap_(name), h = HEAD[name];
+  const v = s.getRange(2, 1, s.getLastRow() - 1, s.getLastColumn()).getValues();
+  return v.map((r, i) => { const o = { _row: i + 2 }; h.forEach(k => o[k] = map[k] ? r[map[k] - 1] : ''); return o; })
+          .filter(o => String(o[h[0]] == null ? '' : o[h[0]]).trim() !== '');
 }
 /** 탭 읽기: 요청 안에서는 한 번만, 자주 안 바뀌는 탭은 10분 캐시 (시트를 고치면 바로 지워짐) */
 function rows_(name) {
@@ -68,16 +80,44 @@ function rows_(name) {
 function forget_(name) { delete MEMO[name]; if (CACHED_TABS.indexOf(name) >= 0) { try { CacheService.getScriptCache().remove('rows:' + name); } catch (e) {} } }
 /** 시트를 직접 고치면 캐시를 지워서 사이트에 바로 반영 (단순 트리거, 설치 불필요) */
 function onEdit(e) { try { forget_(e.range.getSheet().getName()); } catch (x) {} }
-const col_ = (name, key) => HEAD[name].indexOf(key) + 1;
+/** 칸 제목으로 열 번호 찾기. 없으면 맨 끝에 그 제목의 칸을 새로 만들어요 */
+function col_(name, key) {
+  const map = headerMap_(name);
+  if (map[key]) return map[key];
+  const s = sh_(name), c = Math.max(s.getLastColumn(), 0) + 1;
+  s.getRange(1, c).setValue(key).setFontWeight('bold').setBackground('#FFF2E7');
+  map[key] = c;
+  return c;
+}
 const set_ = (name, row, key, val) => { sh_(name).getRange(row, col_(name, key)).setValue(val); forget_(name); };
-const append_ = (name, row) => { sh_(name).appendRow(row); forget_(name); };
+/** 한 줄 추가: 값은 HEAD 순서로 받고, 시트에서는 칸 제목 위치에 써요.
+ *  첫 칸(청구번호 등)이 마지막으로 채워진 줄 바로 아래에 쓰고, 우리가 모르는 칸(수식 등)은 건드리지 않아요 */
+function append_(name, values) {
+  const s = sh_(name), h = HEAD[name];
+  const cols = h.map(k => col_(name, k));
+  const last = s.getLastRow();
+  let row = 2;
+  if (last >= 2) {
+    const key = s.getRange(2, cols[0], last - 1, 1).getValues();
+    for (let i = key.length - 1; i >= 0; i--) { if (String(key[i][0]).trim() !== '') { row = i + 3; break; } }
+  }
+  // 붙어 있는 칸끼리 묶어서 한 번에 써요
+  const cells = cols.map((c, i) => [c, i < values.length ? values[i] : '']).sort((a, b) => a[0] - b[0]);
+  for (let i = 0; i < cells.length;) {
+    let j = i;
+    while (j + 1 < cells.length && cells[j + 1][0] === cells[j][0] + 1) j++;
+    s.getRange(row, cells[i][0], 1, j - i + 1).setValues([cells.slice(i, j + 1).map(x => x[1])]);
+    i = j + 1;
+  }
+  forget_(name);
+}
 /** 예전 버전으로 설치한 시트에 새 칸 제목을 자동으로 채움 */
 function ensureSchema_() {
   if (props_().getProperty('SCHEMA') === SCHEMA) return;
   Object.keys(HEAD).forEach(name => {
     const s = sh_(name); if (!s) return;
-    const cur = s.getRange(1, 1, 1, HEAD[name].length).getValues()[0];
-    HEAD[name].forEach((h, i) => { if (String(cur[i] || '').trim() === '') s.getRange(1, i + 1).setValue(h).setFontWeight('bold').setBackground('#FFF2E7'); });
+    if (s.getLastColumn() === 0) return;
+    HEAD[name].forEach(k => col_(name, k));   // 없는 칸 제목은 맨 끝에 추가
   });
   props_().setProperty('SCHEMA', SCHEMA);
 }
@@ -512,10 +552,10 @@ function makeSettlement() {
     g.acct = accts[r['청구번호']] || g.acct;
     set_('청구내역', r._row, '정산회차', round);
   });
-  const settle = sh_('정산'), tr = transferSheet_();
+  const tr = transferSheet_();
   Object.keys(byName).forEach(name => {
     const g = byName[name], a = g.acct || {};
-    settle.appendRow([round, new Date(), name, g.n, g.sum, g.nos.join(', '), '']);
+    append_('정산', [round, new Date(), name, g.n, g.sum, g.nos.join(', '), '']);
     tr.appendRow([round, name, a.bank || '', a.acct || '', a.holder || name, g.sum, '청년부', g.nos.join(', ')]);
   });
   const total = Object.keys(byName).reduce((s, k) => s + byName[k].sum, 0);
@@ -653,11 +693,11 @@ function setup() {
   ['반기1회', '단체사진', '인원입력', '사전보고'].forEach(k => dd('예산항목', k, ['Y', 'N']));
   dd('명단', '권한', ['회계', '열람']);
   [['소속', '사용'], ['예산항목', '사용'], ['명단', '사용'], ['규정', '노출'], ['FAQ', '노출'], ['FAQ', '자주헷갈림'], ['헷갈리는것', '노출']].forEach(([n, k]) => dd(n, k, ['Y', 'N']));
-  const unitList = sh_('소속').getRange('A2:A');
+  const unitList = sh_('소속').getRange(2, col_('소속', '소속명'), 999, 1);
   [1, 2, 3].forEach(k => ddRange('명단', '소속' + k, unitList));
-  sh_('청구내역').getRange('A:A').setNumberFormat('@');
-  sh_('청구내역').getRange('F:F').setNumberFormat('yyyy-mm-dd');
-  sh_('청구내역').getRange('I:L').setNumberFormat('#,##0');
+  const colFmt = (key, f) => sh_('청구내역').getRange(1, col_('청구내역', key), sh_('청구내역').getMaxRows(), 1).setNumberFormat(f);
+  colFmt('청구번호', '@'); colFmt('사용일', 'yyyy-mm-dd');
+  ['결제금액', '인원', '청구금액', '개인부담'].forEach(k => colFmt(k, '#,##0'));
   // 시스템이 쓰는 칸은 회색으로
   ['PIN해시', 'PIN실패', '로그인', '마지막접속'].forEach(k => sh_('명단').getRange(1, col_('명단', k), 1000, 1).setFontColor('#999999'));
 
