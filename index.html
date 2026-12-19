@@ -601,7 +601,9 @@ const unitOf = id => myUnits().find(u => u.id===id);
 const itemOf = id => myItems().find(i => i.id===id);
 /* 이 예산 항목을 이 소속이 쓸 수 있는지 (대상소속이 적혀 있으면 그 소속만) */
 const fits = (i, u) => i.type===u.type && !(i.units && i.units.length && !i.units.includes(u.id));
-const usedOf = (u,i) => (S.used[u+'|'+i] || 0);
+/* 남은 예산은 실제로 차감되는 예산(budget) 기준. 예: 기도팀 교제비 → 기도팀 사역비 */
+const budOf = i => (i && i.budget) || (i && i.id);
+const usedOf = (u,i) => (S.used[u+'|'+budOf(typeof i==='string' ? itemOf(i) || {id:i} : i)] || 0);
 const onceDone = (u,i) => (S.count[u+'|'+i] || 0) > 0;
 
 /* 마감 */
@@ -817,9 +819,10 @@ function renderItems(){
 /* 안내 문구 (HTML). 자주 헷갈리는 부분은 .hl 로 강조 */
 function ruleLines(i){
   const L = [];
-  L.push(i.mode==='perPerson' ? `${esc(i.basis)} ${won(i.amount)} × 참석 인원` : `${esc(i.basis)} ${won(i.amount)} (반기)`);
+  if (budOf(i)!==i.id) L.push(`<span class="hl">${esc(budOf(i))}</span> 예산에서 차감돼요`);
+  else L.push(i.mode==='perPerson' ? `${esc(i.basis)} ${won(i.amount)} × 참석 인원` : `${esc(i.basis)} ${won(i.amount)} (반기)`);
   if (i.once) L.push('반기에 한 번, <span class="hl">모임 당일에 한꺼번에</span> 써야 해요. 못 온 인원분은 지원 안 돼요');
-  if (i.photo) L.push('단체사진 필수, <span class="hl">사진 속 인원만큼</span> 지원');
+  if (i.photo) L.push(i.heads ? '단체사진 필수, <span class="hl">사진 속 인원만큼</span> 지원' : '단체사진 필수');
   if (i.pre) L.push('<span class="hl">회장단에 미리 보고한 금액만</span> 청구 가능');
   if (i.uses) L.push('용도: ' + esc(i.uses));
   return L;
@@ -842,13 +845,13 @@ function renderInfo(){
   if (!multiOk && f.lines.length > 1) { f.lines = f.lines.slice(0,1); renderLines(); if (i) toast('이 항목은 결제 1건씩 청구해요. 첫 번째 결제만 남겼어요.'); }
   if (!i || !u) { $('#itemInfo').innerHTML=''; renderCalc(); renderChecks(); return; }
   let bud = '';
-  const used = usedOf(u.id, i.id);
+  const used = usedOf(u.id, i);
   if (i.once && onceDone(u.id,i.id)) {
     bud = `<div class="msg bad">이번 반기에 이미 청구했어요 (${won(used)}). 이 항목은 반기에 한 번만 쓸 수 있어요.</div>`;
   } else if (i.mode==='pool') {
     const rem = Math.max(0, i.amount-used), pct = Math.round(rem/i.amount*100);
     bud = `<div class="bar ${pct<30?'low':''}"><i style="width:${pct}%"></i></div>
-      <div class="bar-meta num"><span>남은 예산 <b style="color:var(--fg)">${won(rem)}</b></span><span>${won(i.amount)} 중</span></div>`;
+      <div class="bar-meta num"><span>${budOf(i)!==i.id ? esc(budOf(i))+' ' : ''}남은 예산 <b style="color:var(--fg)">${won(rem)}</b></span><span>${won(i.amount)} 중</span></div>`;
   } else {
     bud = `<div class="bar-meta num" style="margin-top:8px"><span>최대 ${u.size}명 × ${won(i.amount)}</span><span><b style="color:var(--fg)">${won(u.size*i.amount)}</b>까지</span></div>`;
   }
@@ -894,7 +897,7 @@ function compute(){
   }
   if (!i || !u) return out;
   if (i.once && onceDone(u.id,i.id)) out.limit = 0;
-  else if (i.mode==='pool') out.limit = Math.max(0, i.amount - usedOf(u.id,i.id));
+  else if (i.mode==='pool') out.limit = Math.max(0, i.amount - usedOf(u.id,i));
   else {
     const h = Number($('#heads').value) || 0;
     if (h > u.size) out.warns.push(`등록 인원(${u.size}명)보다 많아요. ${u.size}명까지만 계산돼요.`);
@@ -1101,8 +1104,11 @@ function renderBudget(){
   const us = myUnits();
   $('#budgetLead').textContent = `${S.halfLabel} · ${us.map(u=>u.id).join(', ')} 예산이에요.`;
   $('#budgetList').innerHTML = us.map(u => {
-    const rows = myItems().filter(i => fits(i, u)).map(i => {
-      const used = usedOf(u.id, i.id), done = onceDone(u.id,i.id);
+    const mine = myItems().filter(i => fits(i, u));
+    const rows = mine.filter(i => budOf(i)===i.id).map(i => {
+      const used = usedOf(u.id, i), done = onceDone(u.id,i.id);
+      const shared = mine.filter(x => x!==i && budOf(x)===i.id).map(x => x.id);
+      const note = shared.length ? `<div class="help">${shared.map(esc).join(', ')}도 이 예산에서 차감돼요.</div>` : '';
       if (i.once) {
         const cap = i.mode==='pool' ? i.amount : u.size*i.amount;
         return `<div class="bi"><div class="bt"><span>${esc(i.id)}</span>${done?`<span class="pill used">사용 완료</span>`:`<span class="pill free">아직 안 씀</span>`}</div>
@@ -1111,7 +1117,7 @@ function renderBudget(){
       }
       const rem = Math.max(0,i.amount-used), pct = Math.round(rem/i.amount*100);
       return `<div class="bi"><div class="bt"><span>${esc(i.id)}</span><b class="num">${won(rem)} 남음</b></div>
-        <div class="bar ${pct<30?'low':''}"><i style="width:${pct}%"></i></div><div class="bar-meta num"><span>${won(used)} 사용</span><span>${won(i.amount)} 중</span></div></div>`;
+        <div class="bar ${pct<30?'low':''}"><i style="width:${pct}%"></i></div><div class="bar-meta num"><span>${won(used)} 사용</span><span>${won(i.amount)} 중</span></div>${note}</div>`;
     }).join('') || '<div class="empty">배정된 예산 항목이 없어요.</div>';
     return `<div class="card unit"><div class="uh"><span class="un">${esc(u.id)}</span><span class="um">${esc(u.role)} · 등록 ${u.size}명</span></div>${rows}</div>`;
   }).join('');
@@ -1133,7 +1139,7 @@ function showWelcome(){
 }
 function renderRules(){
   $('#confuse').innerHTML = S.confuse.map(([k,v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('');
-  $('#ruleItems').innerHTML = myItems().map(i => `<div class="rulecard"><div class="rn"><span>${esc(i.id)}</span><span class="ra num">${esc(i.basis)} ${won(i.amount)}</span></div>
+  $('#ruleItems').innerHTML = myItems().map(i => `<div class="rulecard"><div class="rn"><span>${esc(i.id)}</span><span class="ra num">${budOf(i)!==i.id ? esc(budOf(i))+'에서 차감' : esc(i.basis)+' '+won(i.amount)}</span></div>
     <dl><dt>기간</dt><dd>${i.once?'반기 1회, <span class="hl">모임 당일 일괄 지출</span>':'반기 총액 안에서 여러 번'}</dd>
     ${i.uses?`<dt>용도</dt><dd>${esc(i.uses)}</dd>`:''}<dt>증빙</dt><dd>카드 매출전표${i.photo?' + 단체사진':''}</dd>${i.pre?'<dt>사전 보고</dt><dd><span class="hl">회장단에 보고한 금액만</span></dd>':''}</dl></div>`).join('');
   $('#ruleCommon').innerHTML = S.rules.map(([k,v]) => `<li><b>${esc(k)}</b><span>${esc(v)}</span></li>`).join('');

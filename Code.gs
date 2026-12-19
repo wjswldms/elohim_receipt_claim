@@ -15,7 +15,7 @@ const HEAD = {
   '설정':      ['키', '값', '설명'],
   '명단':      ['이름', '소속1', '직분1', '소속2', '직분2', '소속3', '직분3', '사용', 'PIN해시', 'PIN실패', '로그인', '마지막접속', '권한'],
   '소속':      ['소속명', '유형', '등록인원', '사용'],
-  '예산항목':  ['항목명', '대상유형', '산정방식', '금액', '금액표기', '반기1회', '단체사진', '인원입력', '사전보고', '용도', '사용', '대상소속'],
+  '예산항목':  ['항목명', '대상유형', '산정방식', '금액', '금액표기', '반기1회', '단체사진', '인원입력', '사전보고', '용도', '사용', '대상소속', '차감항목'],
   '청구내역':  ['청구번호', '제출시각', '이름', '소속', '예산항목', '사용일', '사용처', '내용', '결제금액', '인원', '청구금액', '개인부담', '영수증', '단체사진', '상태', '보류사유', '정산회차', '입금일', '재청구원번호', '반기', '결제내역', '처리자', '처리시각'],
   '정산':      ['회차', '정산일', '이름', '건수', '합계', '청구번호', '입금완료'],
   '규정':      ['구분', '내용', '대상유형', '노출'],
@@ -30,7 +30,7 @@ const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const MAX_FAIL = 5;
 const TOKEN_DAYS = 90;
 const MAX_TOKENS = 5;
-const SCHEMA = '5';
+const SCHEMA = '6';
 const CACHED_TABS = ['설정', '소속', '예산항목', '규정', 'FAQ', '헷갈리는것'];
 let MEMO = {};   // 한 번의 요청 안에서 같은 탭을 두 번 읽지 않도록
 
@@ -167,7 +167,7 @@ function members_() {
 }
 const member_ = name => members_().find(m => m.name === String(name || '').trim());
 function items_() {
-  return rows_('예산항목').filter(r => !off_(r['사용'])).map(r => ({
+  const list = rows_('예산항목').filter(r => !off_(r['사용'])).map(r => ({
     id: String(r['항목명']).trim(),
     type: String(r['대상유형']).trim(),
     mode: String(r['산정방식']).trim() === '인당' ? 'perPerson' : 'pool',
@@ -175,9 +175,20 @@ function items_() {
     basis: String(r['금액표기'] || '').trim() || (String(r['산정방식']).trim() === '인당' ? '인당' : '반기'),
     once: yes_(r['반기1회']), photo: yes_(r['단체사진']), heads: yes_(r['인원입력']), pre: yes_(r['사전보고']),
     uses: String(r['용도'] || ''),
-    units: typesOf_(r['대상소속'])   // 비어 있으면 같은 유형의 모든 소속, 적혀 있으면 그 소속만 (쉼표로 여러 개)
+    units: typesOf_(r['대상소속']),   // 비어 있으면 같은 유형의 모든 소속, 적혀 있으면 그 소속만 (쉼표로 여러 개)
+    pool: String(r['차감항목'] || '').trim()
   }));
+  // 차감항목이 적힌 항목(예: 기도팀 교제비)은 그 항목(기도팀 사역비)의 예산을 같이 써요
+  list.forEach(i => {
+    const t = i.pool && i.pool !== i.id ? list.find(x => x.id === i.pool && !x.pool) : null;
+    i.budget = t ? t.id : i.id;
+    if (t) { i.mode = t.mode; i.amount = t.amount; i.basis = t.basis; }
+    delete i.pool;
+  });
+  return list;
 }
+/** 청구내역의 예산항목 이름 → 실제로 차감되는 예산 이름 */
+function budgetOf_(name) { const i = items_().find(x => x.id === name); return i ? i.budget : name; }
 /** 이 예산 항목을 이 소속이 쓸 수 있는지 */
 const fits_ = (i, u) => i.type === u.type && (!i.units.length || i.units.indexOf(u.id) >= 0);
 
@@ -217,9 +228,9 @@ function state_(name) {
   const used = {}, count = {};
   all.forEach(r => {
     if (['보류', '취소'].indexOf(r['상태']) >= 0 || r['반기'] !== half || myUnitIds.indexOf(r['소속']) < 0) return;
-    const k = r['소속'] + '|' + r['예산항목'];
-    used[k] = (used[k] || 0) + (Number(r['청구금액']) || 0);
-    count[k] = (count[k] || 0) + 1;
+    const k = r['소속'] + '|' + r['예산항목'], b = r['소속'] + '|' + budgetOf_(r['예산항목']);
+    used[b] = (used[b] || 0) + (Number(r['청구금액']) || 0);   // 남은 예산: 실제로 차감되는 예산 기준
+    count[k] = (count[k] || 0) + 1;                             // 반기 1회: 항목 기준
   });
   const resubOf = {};
   all.forEach(r => { if (r['재청구원번호'] && r['상태'] !== '취소') resubOf[r['재청구원번호']] = r['청구번호']; });
@@ -356,9 +367,9 @@ const API = {
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
-      const st = state_(m.name), k = unit.id + '|' + item.id;
+      const st = state_(m.name), k = unit.id + '|' + item.id, b = unit.id + '|' + item.budget;
       if (item.once && (st.count[k] || 0) > 0) throw err_('이 항목은 이번 반기에 이미 청구했어요.');
-      const limit = item.mode === 'pool' ? Math.max(0, item.amount - (st.used[k] || 0)) : Math.min(heads, unit.size) * item.amount;
+      const limit = item.mode === 'pool' ? Math.max(0, item.amount - (st.used[b] || 0)) : Math.min(heads, unit.size) * item.amount;
       if (limit <= 0) throw err_('남은 예산이 없어요.');
       const amount = Math.min(paid, limit);
       const no = nextNo_();
