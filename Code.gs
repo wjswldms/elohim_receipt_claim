@@ -16,7 +16,7 @@ const HEAD = {
   '명단':      ['이름', '소속1', '직분1', '소속2', '직분2', '소속3', '직분3', '사용', 'PIN해시', 'PIN실패', '로그인', '마지막접속', '권한'],
   '소속':      ['소속명', '유형', '등록인원', '사용'],
   '예산항목':  ['항목명', '대상유형', '산정방식', '금액', '금액표기', '반기1회', '단체사진', '인원입력', '사전보고', '용도', '사용', '대상소속', '차감항목'],
-  '청구내역':  ['청구번호', '제출시각', '이름', '소속', '예산항목', '사용일', '사용처', '내용', '결제금액', '인원', '청구금액', '개인부담', '영수증', '단체사진', '상태', '보류사유', '정산회차', '입금일', '재청구원번호', '반기', '결제내역', '처리자', '처리시각'],
+  '청구내역':  ['청구번호', '제출시각', '이름', '소속', '예산항목', '사용일', '사용처', '내용', '결제금액', '인원', '청구금액', '개인부담', '영수증', '단체사진', '상태', '보류사유', '정산회차', '입금일', '재청구원번호', '반기', '결제내역', '처리자', '처리시각', '회계 복사용'],
   '정산':      ['회차', '정산일', '이름', '건수', '합계', '청구번호', '입금완료'],
   '규정':      ['구분', '내용', '대상유형', '노출'],
   'FAQ':       ['질문', '답변', '대상유형', '자주헷갈림', '노출'],
@@ -30,7 +30,7 @@ const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const MAX_FAIL = 5;
 const TOKEN_DAYS = 90;
 const MAX_TOKENS = 5;
-const SCHEMA = '6';
+const SCHEMA = '7';
 const CACHED_TABS = ['설정', '소속', '예산항목', '규정', 'FAQ', '헷갈리는것'];
 let MEMO = {};   // 한 번의 요청 안에서 같은 탭을 두 번 읽지 않도록
 
@@ -79,7 +79,30 @@ function rows_(name) {
 }
 function forget_(name) { delete MEMO[name]; if (CACHED_TABS.indexOf(name) >= 0) { try { CacheService.getScriptCache().remove('rows:' + name); } catch (e) {} } }
 /** 시트를 직접 고치면 캐시를 지워서 사이트에 바로 반영 (단순 트리거, 설치 불필요) */
-function onEdit(e) { try { forget_(e.range.getSheet().getName()); } catch (x) {} }
+function onEdit(e) {
+  try {
+    const name = e.range.getSheet().getName();
+    forget_(name);
+    if (name === '청구내역') fixLedger_(e.range.getRow(), e.range.getNumRows(), e.range.getColumn(), e.range.getLastColumn());
+  } catch (x) {}
+}
+/** 회계 복사용 칸: 소속_예산항목_사용처_내용 (회계장부 항목에 그대로 붙여넣기용) */
+const LEDGER_KEYS = ['소속', '예산항목', '사용처', '내용'];
+const ledger_ = vals => vals.map(v => String(v == null ? '' : v).replace(/\s*\n\s*/g, ' ').trim()).join('_');
+/** from행부터 n줄의 회계 복사용 칸을 다시 계산. c1~c2(고친 칸)가 주어지면 관련 칸을 고쳤을 때만 */
+function fixLedger_(from, n, c1, c2) {
+  const s = sh_('청구내역'), map = headerMap_('청구내역');
+  const cols = LEDGER_KEYS.map(k => map[k]), out = map['회계 복사용'];
+  if (!out || cols.some(c => !c)) return;
+  if (c1 && !cols.some(c => c >= c1 && c <= c2)) return;
+  const start = Math.max(from, 2), end = Math.min(from + n - 1, s.getLastRow());
+  if (end < start) return;
+  const lo = Math.min.apply(null, cols), hi = Math.max.apply(null, cols), first = map['청구번호'] || 1;
+  const v = s.getRange(start, lo, end - start + 1, hi - lo + 1).getValues();
+  const key = s.getRange(start, first, end - start + 1, 1).getValues();
+  s.getRange(start, out, end - start + 1, 1).setValues(v.map((r, i) =>
+    [String(key[i][0]).trim() ? ledger_(cols.map(c => r[c - lo])) : '']));
+}
 /** 칸 제목으로 열 번호 찾기. 없으면 맨 끝에 그 제목의 칸을 새로 만들어요 */
 function col_(name, key) {
   const map = headerMap_(name);
@@ -127,6 +150,7 @@ function ensureSchema_() {
     if (s.getLastColumn() === 0) return;
     HEAD[name].forEach(k => col_(name, k));   // 없는 칸 제목은 맨 끝에 추가
   });
+  try { fixLedger_(2, sh_('청구내역').getLastRow()); } catch (e) { console.error(e); }   // 기존 줄의 회계 복사용 칸 채우기 (수식이 있으면 값으로 바뀜)
   props_().setProperty('SCHEMA', SCHEMA);
 }
 const yes_ = v => v === true || String(v).trim().toUpperCase() === 'Y';
@@ -387,7 +411,7 @@ const API = {
       const rLinks = receipts.map((b, i) => saveImage_(rFolder, b, base + '_영수증' + (i + 1) + '_' + no + '.jpg'));
       const gLink = p.group ? saveImage_(unitFolder_('단체사진', d, unit.id), p.group, base + '_단체사진_' + no + '.jpg') : '';
       append_('청구내역', [no, new Date(), m.name, unit.id, item.id, d, place, memo, paid, heads || '',
-        amount, paid - amount, rLinks.join('\n'), gLink, '접수', '', '', '', String(c.fixOf || ''), half, JSON.stringify(lines)]);
+        amount, paid - amount, rLinks.join('\n'), gLink, '접수', '', '', '', String(c.fixOf || ''), half, JSON.stringify(lines), '', '', ledger_([unit.id, item.id, place, memo])]);
       acctSheet_('계좌').appendRow([no, new Date(), m.name, p.bank, acct, m.name]);
       MEMO = {};
       return { no, amount, state: state_(m.name) };
