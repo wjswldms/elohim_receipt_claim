@@ -599,6 +599,8 @@ const myUnits = () => S ? S.me.units : [];
 const myItems = () => S ? S.items : [];
 const unitOf = id => myUnits().find(u => u.id===id);
 const itemOf = id => myItems().find(i => i.id===id);
+/* 이 예산 항목을 이 소속이 쓸 수 있는지 (대상소속이 적혀 있으면 그 소속만) */
+const fits = (i, u) => i.type===u.type && !(i.units && i.units.length && !i.units.includes(u.id));
 const usedOf = (u,i) => (S.used[u+'|'+i] || 0);
 const onceDone = (u,i) => (S.count[u+'|'+i] || 0) > 0;
 
@@ -805,7 +807,7 @@ function renderUnits(){
 function renderItems(){
   const u = unitOf(f.unit);
   if (!u) { $('#itemChips').innerHTML = '<div class="empty">소속을 먼저 선택하세요.</div>'; f.item=''; renderInfo(); return; }
-  const list = myItems().filter(i => i.type===u.type);
+  const list = myItems().filter(i => fits(i, u));
   if (!list.some(i => i.id===f.item)) f.item = list.length===1 ? list[0].id : '';
   $('#itemChips').innerHTML = list.length ? list.map(i =>
     `<button type="button" class="chip" data-item="${esc(i.id)}" aria-pressed="${i.id===f.item}">${esc(i.id)}</button>`).join('')
@@ -1099,7 +1101,7 @@ function renderBudget(){
   const us = myUnits();
   $('#budgetLead').textContent = `${S.halfLabel} · ${us.map(u=>u.id).join(', ')} 예산이에요.`;
   $('#budgetList').innerHTML = us.map(u => {
-    const rows = myItems().filter(i => i.type===u.type).map(i => {
+    const rows = myItems().filter(i => fits(i, u)).map(i => {
       const used = usedOf(u.id, i.id), done = onceDone(u.id,i.id);
       if (i.once) {
         const cap = i.mode==='pool' ? i.amount : u.size*i.amount;

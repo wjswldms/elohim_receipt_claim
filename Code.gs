@@ -15,7 +15,7 @@ const HEAD = {
   '설정':      ['키', '값', '설명'],
   '명단':      ['이름', '소속1', '직분1', '소속2', '직분2', '소속3', '직분3', '사용', 'PIN해시', 'PIN실패', '로그인', '마지막접속', '권한'],
   '소속':      ['소속명', '유형', '등록인원', '사용'],
-  '예산항목':  ['항목명', '대상유형', '산정방식', '금액', '금액표기', '반기1회', '단체사진', '인원입력', '사전보고', '용도', '사용'],
+  '예산항목':  ['항목명', '대상유형', '산정방식', '금액', '금액표기', '반기1회', '단체사진', '인원입력', '사전보고', '용도', '사용', '대상소속'],
   '청구내역':  ['청구번호', '제출시각', '이름', '소속', '예산항목', '사용일', '사용처', '내용', '결제금액', '인원', '청구금액', '개인부담', '영수증', '단체사진', '상태', '보류사유', '정산회차', '입금일', '재청구원번호', '반기', '결제내역', '처리자', '처리시각'],
   '정산':      ['회차', '정산일', '이름', '건수', '합계', '청구번호', '입금완료'],
   '규정':      ['구분', '내용', '대상유형', '노출'],
@@ -30,7 +30,7 @@ const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const MAX_FAIL = 5;
 const TOKEN_DAYS = 90;
 const MAX_TOKENS = 5;
-const SCHEMA = '4';
+const SCHEMA = '5';
 const CACHED_TABS = ['설정', '소속', '예산항목', '규정', 'FAQ', '헷갈리는것'];
 let MEMO = {};   // 한 번의 요청 안에서 같은 탭을 두 번 읽지 않도록
 
@@ -174,9 +174,12 @@ function items_() {
     amount: Number(r['금액']) || 0,
     basis: String(r['금액표기'] || '').trim() || (String(r['산정방식']).trim() === '인당' ? '인당' : '반기'),
     once: yes_(r['반기1회']), photo: yes_(r['단체사진']), heads: yes_(r['인원입력']), pre: yes_(r['사전보고']),
-    uses: String(r['용도'] || '')
+    uses: String(r['용도'] || ''),
+    units: typesOf_(r['대상소속'])   // 비어 있으면 같은 유형의 모든 소속, 적혀 있으면 그 소속만 (쉼표로 여러 개)
   }));
 }
+/** 이 예산 항목을 이 소속이 쓸 수 있는지 */
+const fits_ = (i, u) => i.type === u.type && (!i.units.length || i.units.indexOf(u.id) >= 0);
 
 /* ───────── 로그인 ───────── */
 function checkPass_(pass) {
@@ -231,7 +234,7 @@ function state_(name) {
     }));
   return {
     me: { name: m.name, units: m.units, role: m.role },
-    items: items_().filter(i => types.indexOf(i.type) >= 0),
+    items: items_().filter(i => m.units.some(u => fits_(i, u))),
     used, count, claims,
     halfLabel: halfLabel_(half),
     rules: rows_('규정').filter(r => !off_(r['노출']) && vis(r['대상유형'])).map(r => [r['구분'], r['내용']]),
@@ -326,7 +329,7 @@ const API = {
     const m = auth_(p.token), c = p.claim || {};
     const unit = m.units.find(u => u.id === c.unit);
     if (!unit) throw err_('본인 소속의 예산만 청구할 수 있어요.');
-    const item = items_().find(i => i.id === c.item && i.type === unit.type);
+    const item = items_().find(i => i.id === c.item && fits_(i, unit));
     if (!item) throw err_('예산 항목을 확인하세요.');
     const today = new Date(), d = parseYmd_(c.date);
     if (!d || d > today) throw err_('사용일을 확인하세요.');
