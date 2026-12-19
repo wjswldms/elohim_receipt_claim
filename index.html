@@ -410,7 +410,7 @@ details.faq p{margin:0 0 16px 22px;color:var(--fg2);font-size:14.5px}
         <p class="help" id="linesHelp" hidden style="margin-top:6px">교제비는 모임 당일 여러 곳에서 나눠 결제해도 한 번에 청구할 수 있어요. 가게마다 영수증을 올려주세요.</p>
       </div>
       <div class="field" id="headsField" hidden><label for="heads">참석 인원</label><input id="heads" type="number" min="1" class="ctl num" placeholder="단체사진에 나온 인원 수"></div>
-      <div class="field"><label for="memo">사용 목적 (세부내역)</label><input id="memo" class="ctl" maxlength="100" placeholder="예: 하반기 식탁교제_치킨, 음료"><p class="help" style="margin-top:6px">‘목적_산 것’ 순서로 적어주세요.</p></div>
+      <div class="field"><label for="memo">사용 목적 (세부내역)</label><input id="memo" class="ctl" maxlength="100" placeholder="예: 하반기 식탁교제_치킨, 음료 등"><p class="help" style="margin-top:6px">‘목적_산 것’ 순서로 적어주세요.</p></div>
       <label class="check" id="preField" hidden><input type="checkbox" id="prereport"><span>회장단에 사용 예정 내역을 미리 보고했고, <span class="hl">보고한 금액 안에서</span> 썼어요.</span></label>
       <div id="calc"></div>
       <div class="stepErr"></div><div class="wnav"></div>
@@ -832,7 +832,7 @@ function memoExample(){
   const i = itemOf(f.item), u = unitOf(f.unit), t = u ? u.type : '';
   if (t==='팀') return i && i.photo ? '하반기 팀 교제_치킨, 음료' : 'OO활동 준비_물품구매(가위)';
   if (t==='임원단') return '임원 회의_다과 구입';
-  return '하반기 식탁교제_치킨, 음료';
+  return '하반기 식탁교제_치킨, 음료 등';
 }
 function renderInfo(){
   const i = itemOf(f.item), u = unitOf(f.unit);
