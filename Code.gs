@@ -16,7 +16,7 @@ const HEAD = {
   '명단':      ['이름', '소속1', '직분1', '소속2', '직분2', '소속3', '직분3', '사용', 'PIN해시', 'PIN실패', '로그인', '마지막접속', '권한'],
   '소속':      ['소속명', '유형', '등록인원', '사용'],
   '예산항목':  ['항목명', '대상유형', '산정방식', '금액', '금액표기', '반기1회', '단체사진', '인원입력', '사전보고', '용도', '사용', '대상소속', '차감항목'],
-  '청구내역':  ['청구번호', '제출시각', '이름', '소속', '예산항목', '사용일', '사용처', '내용', '결제금액', '인원', '청구금액', '개인부담', '영수증', '단체사진', '상태', '보류사유', '정산회차', '입금일', '재청구원번호', '반기', '결제내역', '처리자', '처리시각', '회계 복사용'],
+  '청구내역':  ['청구번호', '제출시각', '이름', '소속', '예산항목', '사용일', '사용처', '내용', '결제금액', '인원', '청구금액', '개인부담', '영수증', '단체사진', '상태', '보류사유', '정산회차', '입금일', '재청구원번호', '반기', '결제내역', '처리자', '처리시각', '회계복사용'],
   '정산':      ['회차', '정산일', '이름', '건수', '합계', '청구번호', '입금완료'],
   '규정':      ['구분', '내용', '대상유형', '노출'],
   'FAQ':       ['질문', '답변', '대상유형', '자주헷갈림', '노출'],
@@ -86,13 +86,13 @@ function onEdit(e) {
     if (name === '청구내역') fixLedger_(e.range.getRow(), e.range.getNumRows(), e.range.getColumn(), e.range.getLastColumn());
   } catch (x) {}
 }
-/** 회계 복사용 칸: 소속_예산항목_사용처_내용 (회계장부 항목에 그대로 붙여넣기용) */
+/** 회계복사용 칸: 소속_예산항목_사용처_내용 (회계장부 항목에 그대로 붙여넣기용) */
 const LEDGER_KEYS = ['소속', '예산항목', '사용처', '내용'];
 const ledger_ = vals => vals.map(v => String(v == null ? '' : v).replace(/\s*\n\s*/g, ' ').trim()).join('_');
-/** from행부터 n줄의 회계 복사용 칸을 다시 계산. c1~c2(고친 칸)가 주어지면 관련 칸을 고쳤을 때만 */
+/** from행부터 n줄의 회계복사용 칸을 다시 계산. c1~c2(고친 칸)가 주어지면 관련 칸을 고쳤을 때만 */
 function fixLedger_(from, n, c1, c2) {
   const s = sh_('청구내역'), map = headerMap_('청구내역');
-  const cols = LEDGER_KEYS.map(k => map[k]), out = map['회계 복사용'];
+  const cols = LEDGER_KEYS.map(k => map[k]), out = map['회계복사용'];
   if (!out || cols.some(c => !c)) return;
   if (c1 && !cols.some(c => c >= c1 && c <= c2)) return;
   const start = Math.max(from, 2), end = Math.min(from + n - 1, s.getLastRow());
@@ -150,7 +150,7 @@ function ensureSchema_() {
     if (s.getLastColumn() === 0) return;
     HEAD[name].forEach(k => col_(name, k));   // 없는 칸 제목은 맨 끝에 추가
   });
-  try { fixLedger_(2, sh_('청구내역').getLastRow()); } catch (e) { console.error(e); }   // 기존 줄의 회계 복사용 칸 채우기 (수식이 있으면 값으로 바뀜)
+  try { fixLedger_(2, sh_('청구내역').getLastRow()); } catch (e) { console.error(e); }   // 기존 줄의 회계복사용 칸 채우기 (수식이 있으면 값으로 바뀜)
   props_().setProperty('SCHEMA', SCHEMA);
 }
 const yes_ = v => v === true || String(v).trim().toUpperCase() === 'Y';
