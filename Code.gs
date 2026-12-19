@@ -103,12 +103,20 @@ function append_(name, values) {
   }
   // 붙어 있는 칸끼리 묶어서 한 번에 써요
   const cells = cols.map((c, i) => [c, i < values.length ? values[i] : '']).sort((a, b) => a[0] - b[0]);
+  // 칸을 옮기다 드롭다운이 엉뚱한 칸(예: 단체사진)으로 번지면 쓰기가 거부돼요 → 이 줄은 드롭다운을 새로 맞춰요
+  if (name === '청구내역') {
+    const lo = cells[0][0], hi = cells[cells.length - 1][0];
+    s.getRange(row, lo, 1, hi - lo + 1).clearDataValidations();
+    s.getRange(row, col_(name, '상태')).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(STATUS, true).setAllowInvalid(false).build());
+  }
   for (let i = 0; i < cells.length;) {
     let j = i;
     while (j + 1 < cells.length && cells[j + 1][0] === cells[j][0] + 1) j++;
     s.getRange(row, cells[i][0], 1, j - i + 1).setValues([cells.slice(i, j + 1).map(x => x[1])]);
     i = j + 1;
   }
+  SpreadsheetApp.flush();   // 쓰기가 실패하면 여기서 바로 알 수 있게
   forget_(name);
 }
 /** 예전 버전으로 설치한 시트에 새 칸 제목을 자동으로 채움 */
@@ -700,6 +708,7 @@ function setup() {
     const rule = SpreadsheetApp.newDataValidation().requireValueInRange(src, true).setAllowInvalid(false).build();
     sh_(name).getRange(2, col_(name, key), 999, 1).setDataValidation(rule);
   };
+  sh_('청구내역').getRange(2, 1, 999, sh_('청구내역').getLastColumn()).clearDataValidations();   // 번진 드롭다운 정리
   dd('청구내역', '상태', STATUS);
   dd('소속', '유형', TYPES);
   dd('예산항목', '대상유형', TYPES);
